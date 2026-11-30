@@ -109,6 +109,39 @@ h2{font-size:18px;font-weight:600;margin:24px 0 4px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
 .ch.cc{display:inline-flex;align-items:center;gap:8px}
 .er .nm small{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* карта дней */
+.dmw{display:flex;margin-top:12px}
+.dwk{display:flex;flex-direction:column;gap:4px;padding:20px 8px 0 0;flex:none}
+.dwk span{height:24px;line-height:24px;font:10px var(--mono);color:var(--mu)}
+.dsc{overflow-x:auto;flex:1;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+.dsc::-webkit-scrollbar{display:none}
+.dgr{display:flex;gap:4px;width:max-content}
+.dcol{display:flex;flex-direction:column;gap:4px;animation:dcf .45s var(--ease) backwards;animation-delay:calc(var(--k)*18ms + 250ms)}
+@keyframes dcf{from{opacity:0;transform:translateY(6px)}}
+.dcol b{height:16px;font:10px/16px var(--mono);color:var(--mu);white-space:nowrap;font-weight:400}
+.dd{display:block;width:24px;height:24px;border-radius:6px;background:var(--s2);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s,box-shadow .15s}
+.dd.fu{background:none;cursor:default;pointer-events:none}
+.dd.td{box-shadow:inset 0 0 0 1px var(--mu)}
+.dd.sl{box-shadow:inset 0 0 0 2px var(--tx);transform:scale(1.08)}
+.dlg{display:flex;align-items:center;gap:4px;margin-top:12px;font-size:11px;color:var(--mu)}
+.dlg i{width:12px;height:12px;border-radius:3px;display:block}
+.dif{margin-top:12px;font-size:13px;line-height:1.45;color:var(--mu);min-height:38px}
+.dif b{display:block;color:var(--tx);font-size:14px;font-weight:500}
+.mdl{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;animation:mf .2s ease}
+@keyframes mf{from{opacity:0}}
+.mdb{background:var(--s);border-radius:16px;padding:20px;width:100%;max-width:360px;animation:mp .25s var(--ease)}
+@keyframes mp{from{opacity:0;transform:scale(.94) translateY(8px)}}
+.mdb h3{margin:0 0 8px;font-size:18px;font-weight:600;color:var(--tx)}
+.mdb p{margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--tx)}
+.mdb .wn{color:var(--r);font-size:13px}
+.mdb .ch{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:0 12px;height:52px;border:0;border-radius:10px;background:var(--s2);color:var(--tx);font:inherit;font-size:13px;text-align:left}
+.mdb .ch span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mdb .ch em{font:normal 13px var(--mono)}
+.mdb .ch i{width:8px;height:8px;border-radius:50%;flex:none}
+.mdb .ac{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.mdb .ac button{border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:10px 14px;color:var(--mu);border-radius:10px}
+.mdb .ac .rm{color:var(--r)}
 </style>
 </head>
 <body>
@@ -343,6 +376,80 @@ function bindBal(root, rerender) {
   }));
 }
 
+
+// ---- карта дней ----
+let dmSel = null, dmLast = { d: null, t: 0, n: 0 };
+const dmWord = n => (n % 10 === 1 && n % 100 !== 11 ? n + ' запись' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? n + ' записи' : n + ' записей');
+function dmColor(a, mx) {
+  if (a <= 0 || mx <= 0) return '';
+  const r = a / mx;
+  return `background:rgba(61,220,151,${r > .75 ? 1 : r > .5 ? .75 : r > .25 ? .5 : .3})`;
+}
+function dmInfoHtml(d) {
+  if (d == null) return 'Нажмите на день, чтобы увидеть сумму. Три раза подряд — удалить запись.';
+  const L = E.filter(x => x.day === d), i = info(d);
+  const head = `<b>${WF[i.w][0].toUpperCase() + WF[i.w].slice(1)}, ${full(d)}</b>`;
+  if (!L.length) return head + 'Заработка нет';
+  return head + `<span style="color:var(--g)">${money(L.reduce((s, x) => s + x.amount, 0))} · ${dmWord(L.length)}</span><br><span style="font-size:12px">Три нажатия подряд — удалить</span>`;
+}
+function dmHtml(i) {
+  const t = today(), mx = Math.max(0, ...Object.values(E.reduce((m, x) => ((m[x.day] = (m[x.day] || 0) + x.amount), m), {})));
+  const sums = {}; E.forEach(x => (sums[x.day] = (sums[x.day] || 0) + x.amount));
+  const thisMon = t - info(t).w;
+  const first = E.length ? Math.min(...E.map(x => x.day)) : t;
+  let start = Math.min(first - info(first).w, thisMon - 19 * 7);
+  start = Math.max(start, thisMon - 103 * 7);
+  const weeks = (thisMon - start) / 7 + 1;
+  let cols = '';
+  for (let w = 0; w < weeks; w++) {
+    const mon = start + w * 7;
+    let lab = '';
+    for (let k = 0; k < 7; k++) { const q = info(mon + k); if (q.d === 1) lab = MS[q.m]; }
+    if (!lab && w === 0) lab = MS[info(mon).m];
+    let cells = '';
+    for (let k = 0; k < 7; k++) {
+      const d = mon + k;
+      if (d > t) { cells += '<i class="dd fu"></i>'; continue; }
+      cells += `<i class="dd${d === t ? ' td' : ''}${d === dmSel ? ' sl' : ''}" data-d="${d}" style="${dmColor(sums[d] || 0, mx)}"></i>`;
+    }
+    cols += `<div class="dcol" style="--k:${w}"><b>${lab}</b>${cells}</div>`;
+  }
+  const leg = [0, 20, 40, 70, 100].map(v => `<i style="${v ? dmColor(v, 100) : 'background:var(--s2)'}"></i>`).join('');
+  return `<div class="sumc ap" style="--i:${i}"><div class="lbl">Карта дней</div><div class="dmw"><div class="dwk"><span>Пн</span><span></span><span>Ср</span><span></span><span>Пт</span><span></span><span></span></div><div class="dsc"><div class="dgr">${cols}</div></div></div><div class="dlg">мало ${leg} много</div><div class="dif">${dmInfoHtml(dmSel)}</div></div>`;
+}
+function dmModal(html, bind) {
+  const o = document.createElement('div'); o.className = 'mdl'; o.innerHTML = `<div class="mdb">${html}</div>`;
+  const close = () => o.remove();
+  o.onclick = e => { if (e.target === o) close(); };
+  document.body.appendChild(o); bind(o, close); return o;
+}
+function dmDelete(day, rerender) {
+  const L = E.filter(x => x.day === day);
+  if (!L.length) return;
+  const confirmDel = e => dmModal(`<h3>Удалить запись?</h3><p>${full(day)}<br>${money(e.amount)} · ${catOf(e).name}${e.note ? ' · ' + esc(e.note) : ''}</p><p class="wn">Это действие нельзя отменить.</p><div class="ac"><button class="cn pr">Отмена</button><button class="rm pr">Удалить</button></div>`, (o, close) => {
+    $('.cn', o).onclick = close;
+    $('.rm', o).onclick = () => { E = E.filter(x => x.id !== e.id); save(); close(); rerender(); };
+  });
+  if (L.length === 1) return confirmDel(L[0]);
+  dmModal(`<h3>Что удалить?</h3><p class="mu" style="font-size:13px">${full(day)} — несколько записей. Выберите, какую удалить.</p>${L.map(e => `<button class="ch pr" data-id="${e.id}"><i style="background:${catOf(e).color}"></i><span>${catOf(e).name}${e.note ? ' · ' + esc(e.note) : ''}</span><em>${money(e.amount)}</em></button>`).join('')}<div class="ac"><button class="cn pr">Отмена</button></div>`, (o, close) => {
+    $('.cn', o).onclick = close;
+    $$('.ch', o).forEach(b => (b.onclick = () => { const e = E.find(x => x.id === +b.dataset.id); close(); if (e) confirmDel(e); }));
+  });
+}
+function bindDm(root, rerender) {
+  const sc = $('.dsc', root); if (!sc) return;
+  setTimeout(() => sc.scrollTo({ left: sc.scrollWidth, behavior: 'smooth' }), 250);
+  sc.onclick = ev => {
+    const c = ev.target.closest('.dd[data-d]'); if (!c) return;
+    const d = +c.dataset.d, now = Date.now();
+    dmLast = { d, t: now, n: dmLast.d === d && now - dmLast.t < 700 ? dmLast.n + 1 : 1 };
+    dmSel = d;
+    $$('.dd.sl', root).forEach(x => x.classList.remove('sl')); c.classList.add('sl');
+    $('.dif', root).innerHTML = dmInfoHtml(d);
+    if (dmLast.n >= 3) { dmLast.n = 0; dmDelete(d, rerender); }
+  };
+}
+
 // ---- разбивка по категориям ----
 function splitHtml(a, b, i) {
   const sums = CATS.map(c => E.reduce((s, x) => (catOf(x).id === c.id && x.day >= a && x.day <= b ? s + x.amount : s), 0));
@@ -389,6 +496,7 @@ function renderBody(v) {
 <div class="tiles ap" style="--i:3">${period === 'w' ? tile('Среднее в день', money(avg), 'за ' + days.length + ' дн.') : tile('Эта неделя', money(wkTotal), rangeLbl(wk.s, wk.e))}${tile('Лучший день', bestDay == null ? '—' : money(best), bestDay == null ? 'пока нет' : dm(bestDay))}</div>`;
 
   html += balHtml(3.2);
+  html += dmHtml(3.4);
   html += splitHtml(el.s, el.e, 3.5);
   const sparks = [];
   if (!E.length) {
@@ -413,6 +521,7 @@ function renderBody(v) {
   body.innerHTML = html;
   animSplit(body);
   bindBal(body, () => renderBody(v));
+  bindDm(body, () => renderBody(v));
 
   const tot = $('.tot', body); tot._v = lastTotal; countUp(tot, total); lastTotal = total;
   chart($('canvas.chart', body), { cum, total: totalDays, labels, bars: period === 'y' ? null : days });

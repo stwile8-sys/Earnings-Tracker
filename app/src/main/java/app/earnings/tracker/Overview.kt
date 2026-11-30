@@ -174,6 +174,8 @@ fun OverviewScreen(store: Store, onOpenMonth: (YearMonth) -> Unit, onAdd: () -> 
             Spacer(Modifier.height(16.dp))
             Appear(3) { BalanceCard(store, onBalance) }
             Spacer(Modifier.height(16.dp))
+            Appear(3) { DayMapCard(store) }
+            Spacer(Modifier.height(16.dp))
             Appear(3, period) { SplitCard(entries, el.start, el.end) }
             Spacer(Modifier.height(24.dp))
 
