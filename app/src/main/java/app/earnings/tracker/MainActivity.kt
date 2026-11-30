@@ -72,11 +72,13 @@ fun App(store: Store) {
             ) { r ->
                 when {
                     r == "a" -> AddScreen(store) { route = "o" }
+                    r == "b" -> BalanceScreen(store) { route = "o" }
                     r.startsWith("m:") -> MonthScreen(store, YearMonth.parse(r.drop(2))) { route = "o" }
                     else -> OverviewScreen(
                         store,
                         onOpenMonth = { route = "m:$it" },
-                        onAdd = { route = "a" }
+                        onAdd = { route = "a" },
+                        onBalance = { route = "b" }
                     )
                 }
             }

@@ -99,6 +99,11 @@ h2{font-size:18px;font-weight:600;margin:24px 0 4px}
 .body{display:flex;flex-direction:column;min-height:calc(100vh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:calc(100dvh - 190px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 .bk{display:flex;flex-direction:column;align-items:flex-start;margin-top:auto;padding-top:24px;font-size:13px}.bk button{color:var(--mu);text-decoration:underline;padding:8px 0}
 .sec{margin-top:24px}
+.lk{color:var(--mu);text-decoration:underline;font-size:13px;padding:8px 0}
+.hd .lk{color:var(--g);text-decoration:none;font-size:14px;font-weight:500;padding:0}
+.gbtn{height:48px;padding:0 20px;border-radius:12px;background:var(--g);color:var(--og);font-size:15px;font-weight:600}
+.sl b.rd{color:var(--r)}
+.big{font:600 28px/1.2 var(--mono);letter-spacing:-.02em;margin-top:8px;white-space:nowrap}
 .sbar{display:flex;gap:2px;height:10px;border-radius:5px;background:var(--ln);overflow:hidden}.sbar i{display:block;height:100%;width:0;flex:none;transition:width .9s var(--ease)}
 .lg{display:flex;align-items:center;gap:10px;height:34px;font-size:14px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
@@ -148,6 +153,13 @@ try { E = JSON.parse(localStorage.getItem('earnings') || '[]'); if (!Array.isArr
 const save = () => { try { const j = JSON.stringify(E); localStorage.setItem('earnings', j); localStorage.setItem('earnings_bak', j); } catch (e) {} };
 try { if (!E.length) { const b = JSON.parse(localStorage.getItem('earnings_bak') || '[]'); if (Array.isArray(b) && b.length) E = b; } } catch (e) {}
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+// «На руках»: сколько денег у человека было на выбранный день.
+let B = [];
+try { B = JSON.parse(localStorage.getItem('balances') || '[]'); if (!Array.isArray(B)) B = []; } catch (e) { B = []; }
+try { if (!B.length) { const bb = JSON.parse(localStorage.getItem('balances_bak') || '[]'); if (Array.isArray(bb) && bb.length) B = bb; } } catch (e) {}
+const saveB = () => { try { const j = JSON.stringify(B); localStorage.setItem('balances', j); localStorage.setItem('balances_bak', j); } catch (e) {} };
+const lastBal = () => B.reduce((m, x) => (!m || x.day > m.day || (x.day === m.day && x.id > m.id) ? x : m), null);
 
 // ---- расчёты ----
 const sum = (a, b, L = E) => L.reduce((s, x) => (x.day >= a && x.day <= b ? s + x.amount : s), 0);
@@ -313,6 +325,24 @@ const chip = d => d == null ? '' : `<span class="chip ${d >= 0 ? 'up' : 'dn'}"><
 const dtxt = d => d == null ? '<span class="dt nn">—</span>' : `<span class="dt ${d >= 0 ? 'up' : 'dn'}"><i class="tri"></i>${pct(d)}</span>`;
 const tile = (t, v, n) => `<div class="tile"><span class="mu" style="font-size:12px">${t}</span><b>${v}</b><small>${n}</small></div>`;
 
+// ---- карточка «На руках» ----
+function balHtml(i) {
+  const lb = lastBal();
+  if (!lb) return `<div class="sumc ap" style="--i:${i}"><div class="lbl">На руках</div><p class="mu" style="margin:8px 0 14px;font-size:14px;line-height:1.45">Впишите, сколько денег у вас сейчас, и приложение покажет, сколько из заработка ушло.</p><button class="gbtn pr" data-bal>Вписать сумму</button></div>`;
+  const earned = sum(0, lb.day), diff = lb.amount - earned;
+  const hist = B.slice().sort((p, q) => q.day - p.day || q.id - p.id).slice(0, 6).map(x => `<div class="er" data-bid="${x.id}"><div class="nm"><b>${dm(x.day)}</b></div><div class="am">${money(x.amount)}</div><button class="x pr" aria-label="Удалить">${IC.x}</button></div>`).join('');
+  return `<div class="sumc ap" style="--i:${i}"><div class="hd"><div class="lbl">На руках</div><button class="lk pr" data-bal>Обновить</button></div><div class="big">${money(lb.amount)}</div><div class="mu" style="font-size:13px;margin-top:2px">на ${dm(lb.day)}</div><div style="margin-top:10px"><div class="sl"><span>Заработано к этой дате</span><b>${money(earned)}</b></div><div class="sl"><span>${diff < 0 ? 'Ушло или не выплачено' : 'Больше, чем заработано'}</span><b class="${diff < 0 ? 'rd' : 'g'}">${diff < 0 ? '−' : '+'}${money(Math.abs(diff))}</b></div></div><button class="lk pr" data-hist style="margin-top:4px">История</button><div class="xp hx"><div><div style="height:6px"></div>${hist}</div></div></div>`;
+}
+function bindBal(root, rerender) {
+  $$('[data-bal]', root).forEach(b => (b.onclick = () => nav('b')));
+  const h = $('[data-hist]', root);
+  if (h) h.onclick = () => $('.hx', root).classList.toggle('open');
+  $$('.hx .er .x', root).forEach(b => (b.onclick = () => {
+    const row = b.closest('.er'); row.classList.add('gone');
+    setTimeout(() => { B = B.filter(x => x.id !== +row.dataset.bid); saveB(); rerender(); }, 300);
+  }));
+}
+
 // ---- разбивка по категориям ----
 function splitHtml(a, b, i) {
   const sums = CATS.map(c => E.reduce((s, x) => (catOf(x).id === c.id && x.day >= a && x.day <= b ? s + x.amount : s), 0));
@@ -358,6 +388,7 @@ function renderBody(v) {
 <div class="ap" style="--i:2"><canvas class="chart"></canvas></div>
 <div class="tiles ap" style="--i:3">${period === 'w' ? tile('Среднее в день', money(avg), 'за ' + days.length + ' дн.') : tile('Эта неделя', money(wkTotal), rangeLbl(wk.s, wk.e))}${tile('Лучший день', bestDay == null ? '—' : money(best), bestDay == null ? 'пока нет' : dm(bestDay))}</div>`;
 
+  html += balHtml(3.2);
   html += splitHtml(el.s, el.e, 3.5);
   const sparks = [];
   if (!E.length) {
@@ -381,6 +412,7 @@ function renderBody(v) {
   html += `<div class="bk"><button class="ex">Сохранить копию</button><button class="im">Загрузить копию</button><input class="fi" type="file" accept=".json,application/json" hidden></div>`;
   body.innerHTML = html;
   animSplit(body);
+  bindBal(body, () => renderBody(v));
 
   const tot = $('.tot', body); tot._v = lastTotal; countUp(tot, total); lastTotal = total;
   chart($('canvas.chart', body), { cum, total: totalDays, labels, bars: period === 'y' ? null : days });
@@ -506,10 +538,55 @@ function viewAdd() {
   return v;
 }
 
+// ---- экран «Сколько на руках» ----
+function viewBal() {
+  const v = mk('<div class="view"></div>');
+  v._mount = () => {
+    const t = today();
+    let day = t, has = false, amt = 0;
+    v.innerHTML = `<div class="top ap" style="--i:0"><button class="sq pr bk1">${IC.back}</button><div><h1>Сколько на руках</h1><small>Сумма на выбранный день</small></div></div>
+<div class="sec ap" style="--i:1"><div class="lbl">Дата</div><div class="chips"><button class="ch" data-o="0">Сегодня</button><button class="ch" data-o="1">Вчера</button><button class="ch" data-o="2">Позавчера</button><div class="dp sq cal">${IC.cal}<input type="date" max="${iso(t)}" aria-label="Выбрать другую дату"></div></div><div class="mu dtl" style="margin-top:8px;font-size:14px"></div></div>
+<div class="sec ap" style="--i:2"><div class="lbl">Сейчас на руках</div><div class="amt"><input class="ai" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Сумма на руках"><span>₽</span></div></div>
+<div class="sumc ap" style="--i:3"><div class="sl"><span>Заработано к этой дате</span><b class="er1"></b></div><div class="sl"><span>На руках</span><b class="er2"></b></div><hr><div class="sl" style="height:auto"><span class="dlab">Разница</span><b class="big dif" style="margin:0;font-size:20px"></b></div></div>
+<button class="save" disabled>Сохранить</button>`;
+    const inp = $('.ai', v), dpi = $('.dp input', v), btn = $('.save', v);
+    const upd = () => {
+      const earned = sum(0, day), diff = amt - earned;
+      $('.dtl', v).textContent = WF[info(day).w][0].toUpperCase() + WF[info(day).w].slice(1) + ', ' + full(day);
+      $$('.ch', v).forEach(b => b.classList.toggle('on', day === t - +b.dataset.o));
+      $('.cal', v).classList.toggle('on', ![0, 1, 2].some(o => day === t - o));
+      dpi.value = iso(day);
+      $('.er1', v).textContent = money(earned);
+      $('.er2', v).textContent = money(amt);
+      const d = $('.dif', v);
+      d.textContent = has ? (diff < 0 ? '−' : '+') + money(Math.abs(diff)) : '—';
+      d.style.color = has ? (diff < 0 ? 'var(--r)' : 'var(--g)') : 'var(--mu)';
+      $('.dlab', v).textContent = !has || diff < 0 ? 'Ушло или не выплачено' : 'Больше, чем заработано';
+      $('.amt', v).classList.toggle('v', has);
+      btn.disabled = !has;
+    };
+    $('.bk1', v).onclick = () => history.back();
+    $$('.ch', v).forEach(b => (b.onclick = () => { day = t - +b.dataset.o; upd(); }));
+    dpi.onchange = () => { if (dpi.value) day = Math.min(fromIso(dpi.value), t); upd(); };
+    inp.oninput = () => { const dgt = inp.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 9); has = dgt !== ''; amt = +dgt || 0; inp.value = has ? fmt(amt) : ''; upd(); };
+    inp.onfocus = () => $('.amt', v).classList.add('f');
+    inp.onblur = () => $('.amt', v).classList.remove('f');
+    btn.onclick = () => {
+      if (!has) return;
+      if (document.activeElement) document.activeElement.blur();
+      B.push({ id: Date.now(), day, amount: amt }); saveB();
+      btn.textContent = 'Сохранено'; btn.classList.add('ok');
+      setTimeout(() => history.back(), 520);
+    };
+    upd();
+  };
+  return v;
+}
+
 // ---- резервная копия ----
 async function exportData() {
   const name = 'zarabotok-' + iso(today()) + '.json';
-  const file = new File([JSON.stringify(E)], name, { type: 'application/json' });
+  const file = new File([JSON.stringify({ v: 2, entries: E, balances: B })], name, { type: 'application/json' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Копия записей' }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -521,11 +598,15 @@ function importData(f, v) {
   const r = new FileReader();
   r.onload = () => {
     try {
-      const arr = JSON.parse(r.result);
-      if (!Array.isArray(arr)) throw 0;
+      const p = JSON.parse(r.result);
+      const arr = Array.isArray(p) ? p : (p && p.entries) || [];
+      const bal = Array.isArray(p) ? [] : (p && p.balances) || [];
+      if (!Array.isArray(arr) || !Array.isArray(bal)) throw 0;
       const ids = new Set(E.map(x => x.id)); let added = 0;
       arr.forEach(x => { if (x && Number.isFinite(x.id) && Number.isFinite(x.day) && Number.isFinite(x.amount) && !ids.has(x.id)) { E.push({ id: x.id, day: x.day, amount: x.amount, note: String(x.note || ''), cat: CATS.some(c => c.id === x.cat) ? x.cat : 'work' }); ids.add(x.id); added++; } });
-      save(); lastTotal = 0; renderBody(v);
+      const bids = new Set(B.map(x => x.id));
+      bal.forEach(x => { if (x && Number.isFinite(x.id) && Number.isFinite(x.day) && Number.isFinite(x.amount) && !bids.has(x.id)) { B.push({ id: x.id, day: x.day, amount: x.amount }); bids.add(x.id); added++; } });
+      save(); saveB(); lastTotal = 0; renderBody(v);
       alert('Добавлено записей: ' + added);
     } catch (e) { alert('Не удалось прочитать файл. Нужна копия, сохранённая из этого приложения.'); }
   };
@@ -536,7 +617,7 @@ function importData(f, v) {
 const app = $('#app');
 let curView = null;
 function show(name, arg, isBack, first) {
-  const v = name === 'a' ? viewAdd() : name === 'm' ? viewMonth(arg) : viewOverview();
+  const v = name === 'a' ? viewAdd() : name === 'b' ? viewBal() : name === 'm' ? viewMonth(arg) : viewOverview();
   if (!first) v.classList.add(isBack ? 'vin-l' : 'vin-r');
   app.appendChild(v);
   if (v._mount) v._mount();

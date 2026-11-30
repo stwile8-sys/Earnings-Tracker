@@ -59,7 +59,7 @@ import java.time.YearMonth
 import java.time.ZoneOffset
 
 /** Показывает цифры суммы с пробелами между разрядами: 84500 → 84 500. */
-private val ThousandsTransform = VisualTransformation { text ->
+internal val ThousandsTransform = VisualTransformation { text ->
     val raw = text.text
     val len = raw.length
     val sb = StringBuilder()
@@ -92,7 +92,7 @@ private val ThousandsTransform = VisualTransformation { text ->
 }
 
 @Composable
-private fun DateChip(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun DateChip(text: String, selected: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) C.text else C.surface, label = "chipBg")
     val fg by animateColorAsState(if (selected) C.bg else C.text, label = "chipFg")
     Box(
@@ -104,7 +104,7 @@ private fun DateChip(text: String, selected: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun PickerDialog(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
     val todayMs = today().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
@@ -338,7 +338,7 @@ private fun CatChip(c: Cat, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SumLine(title: String, value: String, color: Color) {
+internal fun SumLine(title: String, value: String, color: Color) {
     Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = C.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
         Text(value, color = color, fontFamily = Mono, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
