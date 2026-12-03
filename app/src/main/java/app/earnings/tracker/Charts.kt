@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,27 +105,43 @@ fun AnimatedChart(
     val fullLen = (max(totalDays, cum.size) - 1).coerceAtLeast(1).toFloat()
 
     val gestures = Modifier
-        .pointerInput(fullLen) {
+        .pointerInput(fullLen, cum.size) {
             val rightPadPx = 52.dp.toPx()
+            // последний день, по которому есть данные: правый край приближенного окна всегда прилеплен к нему
+            val dataEnd = min(cum.size - 1, fullLen.toInt()).coerceAtLeast(1).toFloat()
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
+                var acc = Offset.Zero
+                var panning = false
                 do {
                     val ev = awaitPointerEvent()
-                    // два пальца — масштаб и сдвиг; один палец остаётся для прокрутки экрана
+                    val plotW = (size.width - rightPadPx).coerceAtLeast(1f)
+                    val curLen = if (viewLen <= 0f) fullLen else viewLen.coerceAtMost(fullLen)
+                    val curStart = if (viewLen <= 0f) 0f else viewStart
                     if (ev.changes.size >= 2) {
+                        // два пальца — масштаб (конец графика остаётся у правого края) и сдвиг
                         val zoom = ev.calculateZoom()
                         val pan = ev.calculatePan()
-                        val c = ev.calculateCentroid()
-                        val plotW = (size.width - rightPadPx).coerceAtLeast(1f)
-                        val curLen = if (viewLen <= 0f) fullLen else viewLen.coerceAtMost(fullLen)
-                        val curStart = if (viewLen <= 0f) 0f else viewStart
                         val minLen = min(4f, fullLen)
                         val newLen = (curLen / zoom).coerceIn(minLen, fullLen)
-                        val f = (c.x / plotW).coerceIn(0f, 1f)
-                        val anchor = curStart + f * curLen
-                        val newStart = (anchor - f * newLen - pan.x / plotW * newLen).coerceIn(0f, fullLen - newLen)
+                        val endRef = if (viewLen <= 0f) dataEnd else min(curStart + curLen, dataEnd)
+                        val maxStart = max(0f, dataEnd - newLen)
+                        val newStart = (endRef - newLen - pan.x / plotW * newLen).coerceIn(0f, maxStart)
                         if (newLen >= fullLen - 0.01f) { viewLen = 0f; viewStart = 0f } else { viewLen = newLen; viewStart = newStart }
                         ev.changes.forEach { it.consume() }
+                        panning = true
+                    } else if (ev.changes.size == 1) {
+                        // один палец: если график приближен и палец ведёт вбок — двигаем график, иначе экран листается как обычно
+                        val ch = ev.changes[0]
+                        val d = ch.positionChange()
+                        if (!panning) {
+                            acc += d
+                            if (viewLen > 0f && kotlin.math.abs(acc.x) > viewConfiguration.touchSlop && kotlin.math.abs(acc.x) > kotlin.math.abs(acc.y)) panning = true
+                        }
+                        if (panning && viewLen > 0f) {
+                            viewStart = (curStart - d.x / plotW * curLen).coerceIn(0f, max(0f, dataEnd - curLen))
+                            ch.consume()
+                        }
                     }
                 } while (ev.changes.any { it.pressed })
             }
