@@ -124,10 +124,8 @@ fun OverviewScreen(store: Store, onOpenMonth: (YearMonth) -> Unit, onAdd: () -> 
         }
     }
 
-    // красная линия: суммы «на руках» за период (если за день несколько, берём последнюю вписанную)
-    val cashPts = store.balances.groupBy { it.day }.map { (d, l) -> l.maxByOrNull { it.id }!! }
-        .map { (it.day - el.start.toEpochDay()).toInt() to it.amount }
-        .filter { it.first in 0 until cum.size }
+    // красная линия: сколько денег на руках по дням (растёт от заработка, скачет при вписанной сумме)
+    val cashPts = cashSeries(entries, store.balances, el.start, cum.size)
     val weekSpan = elapsed(spanOf(Period.WEEK, t))
     val weekTotal = entries.total(weekSpan.start, weekSpan.end)
     val best = daysList.maxOrNull() ?: 0L

@@ -195,8 +195,21 @@ let B = [];
 try { B = JSON.parse(localStorage.getItem('balances') || '[]'); if (!Array.isArray(B)) B = []; } catch (e) { B = []; }
 try { if (!B.length) { const bb = JSON.parse(localStorage.getItem('balances_bak') || '[]'); if (Array.isArray(bb) && bb.length) B = bb; } } catch (e) {}
 const saveB = () => { try { const j = JSON.stringify(B); localStorage.setItem('balances', j); localStorage.setItem('balances_bak', j); } catch (e) {} };
-// суммы «на руках» для красной линии: [номер дня от начала периода, сумма]; за день берём последнюю вписанную
-const cashPts = (from, n) => { const m = {}; B.forEach(x => { if (!m[x.day] || x.id > m[x.day].id) m[x.day] = x; }); return Object.values(m).map(x => [x.day - from, x.amount]).filter(q => q[0] >= 0 && q[0] < n); };
+// красная линия по дням: [номер дня от начала периода, сумма, вписано вручную (1/0)].
+// После вписанной суммы деньги растут на заработок каждого дня, в день нового ввода линия скачет к вписанной сумме.
+const cashPts = (from, n) => {
+  if (!B.length || n <= 0) return [];
+  const bd = {}; B.forEach(x => { if (!bd[x.day] || x.id > bd[x.day].id) bd[x.day] = x; });
+  const ed = {}; E.forEach(x => (ed[x.day] = (ed[x.day] || 0) + x.amount));
+  const first = Math.min(...Object.keys(bd).map(Number)), end = from + n - 1, out = [];
+  let cur = null;
+  for (let d = first; d <= end; d++) {
+    const i = d - from, b = bd[d];
+    if (b) { if (cur != null && i >= 0) out.push([i, cur + (ed[d] || 0), 0]); cur = b.amount; if (i >= 0) out.push([i, cur, 1]); }
+    else { cur = (cur || 0) + (ed[d] || 0); if (i >= 0) out.push([i, cur, 0]); }
+  }
+  return out;
+};
 const cashLegend = pts => `<div class="clg"><span><i style="background:var(--g)"></i>Заработано</span><span><i style="background:var(--r)"></i>${pts.length ? 'На руках' : 'На руках — впишите сумму'}</span></div>`;
 const lastBal = () => B.reduce((m, x) => (!m || x.day > m.day || (x.day === m.day && x.id > m.id) ? x : m), null);
 
@@ -309,7 +322,7 @@ function chart(cv, o) {
       c.save(); c.beginPath(); c.rect(-6, 0, Math.min(re * p + 7, pw + 1) + 6, H); c.clip();
       c.beginPath(); cash.forEach(([d, v], i) => (i ? c.lineTo(X(d), Y(v)) : c.moveTo(X(d), Y(v))));
       c.strokeStyle = '#FF6B6B'; c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
-      c.fillStyle = '#FF6B6B'; cash.forEach(([d, v]) => { c.beginPath(); c.arc(X(d), Y(v), 3, 0, 7); c.fill(); });
+      c.fillStyle = '#FF6B6B'; cash.filter(q => q[2]).forEach(([d, v]) => { c.beginPath(); c.arc(X(d), Y(v), 3, 0, 7); c.fill(); });
       c.restore();
     }
     if (o.bars) {
@@ -325,7 +338,8 @@ function chart(cv, o) {
     }
     c.restore();
     c.fillStyle = '#8D96A0'; c.textAlign = 'center';
-    const ticks = zoomed && o.tick ? [0, 1, 2, 3, 4].map(k => { const i = Math.floor(v0 + len * k / 4); return [i, o.tick(i)]; }) : (o.labels || []);
+    let ticks = o.labels || [];
+    if (zoomed && o.tick) { ticks = []; const st = Math.max(1, Math.ceil(len / 4)); for (let i = Math.ceil(v0); i <= v0 + len + 1e-6 && i <= fullLen; i += st) ticks.push([i, o.tick(i)]); }
     ticks.forEach(([i, t]) => { const x0 = X(i); if (x0 < -4 || x0 > pw + 4) return; const w = c.measureText(t).width; c.fillText(t, clamp(x0, w / 2, pw - w / 2), H - 9); });
     const ma = clamp((p - .88) / .12, 0, 1);
     if (ma > 0 && xl >= 0 && xl <= pw) {
@@ -356,7 +370,7 @@ function chart(cv, o) {
   const dataEnd = Math.max(1, Math.min(n - 1, fullLen));
   const zoomBy = (zoom, cx, panX) => {
     const curLen = vl > 0 ? Math.min(vl, fullLen) : fullLen, curStart = vl > 0 ? vs : 0;
-    const newLen = clamp(curLen / zoom, Math.min(4, fullLen), fullLen);
+    const newLen = clamp(curLen / zoom, Math.min(1.5, fullLen), fullLen);
     const endRef = vl > 0 ? Math.min(curStart + curLen, dataEnd) : dataEnd;
     const ns = clamp(endRef - newLen - panX / pw * newLen, 0, Math.max(0, dataEnd - newLen));
     if (newLen >= fullLen - 0.01) { vl = 0; vs = 0; } else { vl = newLen; vs = ns; }

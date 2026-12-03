@@ -80,7 +80,7 @@ fun AnimatedChart(
     bars: List<Long>? = null,
     separators: List<Int> = emptyList(),
     animKey: Any? = null,
-    cash: List<Pair<Int, Long>> = emptyList(),
+    cash: List<CashPt> = emptyList(),
     tickLabel: ((Int) -> String)? = null,
 ) {
     val measurer = rememberTextMeasurer()
@@ -122,7 +122,7 @@ fun AnimatedChart(
                         // два пальца — масштаб (конец графика остаётся у правого края) и сдвиг
                         val zoom = ev.calculateZoom()
                         val pan = ev.calculatePan()
-                        val minLen = min(4f, fullLen)
+                        val minLen = min(1.5f, fullLen)
                         val newLen = (curLen / zoom).coerceIn(minLen, fullLen)
                         val endRef = if (viewLen <= 0f) dataEnd else min(curStart + curLen, dataEnd)
                         val maxStart = max(0f, dataEnd - newLen)
@@ -165,7 +165,7 @@ fun AnimatedChart(
 
         // шкала по высоте — по тому, что сейчас видно
         val lastVis = min(n - 1, ceil(vs + len).toInt()).coerceAtLeast(0)
-        val cashVis = cash.filter { it.first >= floor(vs) && it.first <= vs + len + 1 }.maxOfOrNull { it.second } ?: 0L
+        val cashVis = cash.filter { it.day >= floor(vs) && it.day <= vs + len + 1 }.maxOfOrNull { it.v } ?: 0L
         val niceMax = niceCeil(max(max(cum[lastVis], cashVis), 1L))
 
         fun xAt(i: Int) = plotW * (i - vs) / len
@@ -205,14 +205,14 @@ fun AnimatedChart(
             }
 
             // красная линия: сколько денег было на руках (по вписанным суммам), на той же шкале
-            val pts = cash.filter { it.first in 0 until n }.sortedBy { it.first }
+            val pts = cash.filter { it.day in 0 until n }.sortedBy { it.day }
             if (pts.isNotEmpty()) {
                 val rl = Path()
-                pts.forEachIndexed { i, (d, v) -> if (i == 0) rl.moveTo(xAt(d), yAt(v)) else rl.lineTo(xAt(d), yAt(v)) }
-                val rEnd = xAt(pts.last().first)
+                pts.forEachIndexed { i, p -> if (i == 0) rl.moveTo(xAt(p.day), yAt(p.v)) else rl.lineTo(xAt(p.day), yAt(p.v)) }
+                val rEnd = xAt(pts.last().day)
                 clipRect(left = -6f * dp, top = 0f, right = min(rEnd * progress.value + 7 * dp, plotW + 1f), bottom = size.height) {
                     drawPath(rl, C.red, style = Stroke(2 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    pts.forEach { (d, v) -> drawCircle(C.red, 3 * dp, Offset(xAt(d), yAt(v))) }
+                    pts.filter { it.real }.forEach { drawCircle(C.red, 3 * dp, Offset(xAt(it.day), yAt(it.v))) }
                 }
             }
 
@@ -236,7 +236,10 @@ fun AnimatedChart(
 
         // подписи по оси X: в обычном виде — как задано, при масштабе — пять дат по видимому окну
         val ticks: List<Pair<Int, String>> =
-            if (zoomed && tickLabel != null) (0..4).map { k -> val idx = (vs + len * k / 4f).toInt(); idx to tickLabel(idx) }
+            if (zoomed && tickLabel != null) {
+                val step = max(1, ceil(len / 4f).toInt())
+                generateSequence(ceil(vs).toInt()) { it + step }.takeWhile { it <= vs + len + 0.001f && it <= fullLen }.map { it to tickLabel(it) }.toList()
+            }
             else xLabels
         ticks.forEach { (idx, text) ->
             val x0 = xAt(idx)
@@ -259,12 +262,12 @@ fun AnimatedChart(
             val tx = min(xl + 10 * dp, size.width - w)
             drawRoundRect(C.green.copy(alpha = ma), Offset(tx, c.y - h / 2), Size(w, h), CornerRadius(4 * dp))
             drawText(r, topLeft = Offset(tx + 6 * dp, c.y - r.size.height / 2f), alpha = ma)
-            val pts = cash.filter { it.first in 0 until n }.sortedBy { it.first }
+            val pts = cash.filter { it.day in 0 until n }.sortedBy { it.day }
             if (pts.isNotEmpty()) {
                 val lp = pts.last()
-                val rc = Offset(xAt(lp.first), yAt(lp.second))
+                val rc = Offset(xAt(lp.day), yAt(lp.v))
                 if (rc.x in 0f..plotW) {
-                    val rr = measurer.measure(tagNum(lp.second), redTagStyle)
+                    val rr = measurer.measure(tagNum(lp.v), redTagStyle)
                     val rw = rr.size.width + 12 * dp
                     var ty = rc.y
                     if (kotlin.math.abs(ty - c.y) < h + 2 * dp) ty = if (rc.y >= c.y) c.y + h + 2 * dp else c.y - h - 2 * dp

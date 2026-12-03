@@ -100,6 +100,7 @@ fun MonthScreen(store: Store, ym: YearMonth, onBack: () -> Unit) {
                 cum = cum, totalDays = ym.lengthOfMonth(), xLabels = labels,
                 modifier = Modifier.fillMaxWidth().height(230.dp),
                 bars = daysList, separators = separators, animKey = ym,
+                cash = cashSeries(store.entries, store.balances, sp.start, cum.size),
                 tickLabel = { dayMonth(ym.atDay(1).plusDays(it.toLong())) }
             )
         }

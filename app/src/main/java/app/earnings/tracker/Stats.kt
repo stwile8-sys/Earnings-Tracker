@@ -93,3 +93,37 @@ fun List<Entry>.monthsList(): List<YearMonth> {
     set.add(YearMonth.from(today()))
     return set.sortedDescending()
 }
+
+/** Точка красной линии «на руках»: day — номер дня от начала периода, real — сумму вписали вручную в этот день. */
+data class CashPt(val day: Int, val v: Long, val real: Boolean)
+
+/**
+ * Красная линия по дням. После вписанной суммы деньги растут на заработок каждого дня,
+ * а в день нового ввода линия скачет к вписанной сумме (вниз, если часть ушла). До первого ввода линии нет.
+ */
+fun cashSeries(entries: List<Entry>, balances: List<Balance>, from: LocalDate, n: Int): List<CashPt> {
+    if (balances.isEmpty() || n <= 0) return emptyList()
+    val byDay = balances.groupBy { it.day }.mapValues { (_, l) -> l.maxByOrNull { it.id }!! }
+    val earn = entries.groupBy { it.day }.mapValues { (_, l) -> l.sumOf { it.amount } }
+    val fromDay = from.toEpochDay()
+    val endDay = fromDay + n - 1
+    val firstDay = byDay.keys.minOrNull()!!
+    val out = ArrayList<CashPt>()
+    var cur: Long? = null
+    var d = firstDay
+    while (d <= endDay) {
+        val b = byDay[d]
+        val idx = (d - fromDay).toInt()
+        if (b != null) {
+            val c0 = cur
+            if (c0 != null && idx >= 0) out.add(CashPt(idx, c0 + (earn[d] ?: 0L), false))
+            cur = b.amount
+            if (idx >= 0) out.add(CashPt(idx, b.amount, true))
+        } else {
+            cur = (cur ?: 0L) + (earn[d] ?: 0L)
+            if (idx >= 0) out.add(CashPt(idx, cur, false))
+        }
+        d++
+    }
+    return out
+}
