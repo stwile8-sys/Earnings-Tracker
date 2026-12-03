@@ -47,7 +47,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0}
 @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
 .tri{width:0;height:0;border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid currentColor}
 .dn .tri,.dt.dn .tri{transform:rotate(180deg)}
-canvas.chart{display:block;width:100%;height:210px;margin-top:20px}
+canvas.chart{touch-action:pan-y;display:block;width:100%;height:210px;margin-top:20px}
 canvas.spark{width:64px;height:28px;flex:none}
 .tiles{display:flex;gap:12px;margin-top:16px}
 .tile{flex:1;min-width:0;border-radius:14px;background:var(--s);padding:14px 16px}
@@ -269,11 +269,18 @@ function chart(cv, o) {
   const days = Math.max(o.total, n);
   const rp = 52, lh = 22, bh = o.bars ? 44 : 0, bg = o.bars ? 10 : 0, pw = W - rp, top = 10, lb = H - lh - bh - bg;
   const cash = (o.cash || []).filter(q => q[0] >= 0 && q[0] < n).sort((a, b) => a[0] - b[0]);
-  const last = cum[n - 1], nm = niceCeil(Math.max(last, ...cash.map(q => q[1]), 1));
-  const X = i => (days <= 1 ? 0 : pw * i / (days - 1)), Y = v => lb - v / nm * (lb - top);
+  const fullLen = Math.max(days - 1, 1);
+  // масштаб по оси X: окно [vs, vs + vl] в номерах дней (vl = 0 — виден весь период)
+  let vs = 0, vl = 0;
   const t0 = performance.now(), DUR = 1300;
-  const maxBar = o.bars ? Math.max(1, ...o.bars) : 1;
   function draw(p, now) {
+    const len = vl > 0 ? Math.min(vl, fullLen) : fullLen, v0 = vl > 0 ? vs : 0, zoomed = vl > 0;
+    const X = i => pw * (i - v0) / len;
+    const lastVis = Math.min(n - 1, Math.ceil(v0 + len));
+    const cashVis = Math.max(0, ...cash.filter(q => q[0] >= Math.floor(v0) && q[0] <= v0 + len + 1).map(q => q[1]));
+    const last = cum[n - 1], nm = niceCeil(Math.max(cum[lastVis], cashVis, 1));
+    const Y = v => lb - v / nm * (lb - top);
+    const maxBar = o.bars ? Math.max(1, ...o.bars.filter((v, i) => i >= Math.floor(v0) - 1 && i <= v0 + len + 1)) : 1;
     c.clearRect(0, 0, W, H);
     c.font = '11px ' + MONO; c.textBaseline = 'middle';
     [0, nm / 2, nm].forEach((v, k) => {
@@ -283,11 +290,13 @@ function chart(cv, o) {
       c.fillStyle = '#8D96A0'; c.textAlign = 'left'; c.fillText(short(Math.round(v)), pw + 8, y);
     });
     const base = lb + bg + bh;
+    c.save(); c.beginPath(); c.rect(0, 0, pw + 1, H); c.clip();
     (o.seps || []).forEach(i => {
-      c.strokeStyle = '#2A323C'; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(X(i), top); c.lineTo(X(i), base); c.stroke(); c.setLineDash([]);
+      const x = X(i); if (x < 0 || x > pw) return;
+      c.strokeStyle = '#2A323C'; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(x, top); c.lineTo(x, base); c.stroke(); c.setLineDash([]);
     });
     const xl = X(n - 1);
-    c.save(); c.beginPath(); c.rect(0, 0, xl * p + 1, H); c.clip();
+    c.save(); c.beginPath(); c.rect(0, 0, Math.min((zoomed ? Math.max(xl, 0) : xl) * p + 1, pw + 1), H); c.clip();
     const g = c.createLinearGradient(0, top, 0, lb);
     g.addColorStop(0, 'rgba(61,220,151,.22)'); g.addColorStop(1, 'rgba(61,220,151,0)');
     c.beginPath(); cum.forEach((v, i) => (i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v))));
@@ -297,7 +306,7 @@ function chart(cv, o) {
     c.restore();
     if (cash.length) {
       const re = X(cash[cash.length - 1][0]);
-      c.save(); c.beginPath(); c.rect(-6, 0, re * p + 7, H); c.clip();
+      c.save(); c.beginPath(); c.rect(-6, 0, Math.min(re * p + 7, pw + 1) + 6, H); c.clip();
       c.beginPath(); cash.forEach(([d, v], i) => (i ? c.lineTo(X(d), Y(v)) : c.moveTo(X(d), Y(v))));
       c.strokeStyle = '#FF6B6B'; c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
       c.fillStyle = '#FF6B6B'; cash.forEach(([d, v]) => { c.beginPath(); c.arc(X(d), Y(v), 3, 0, 7); c.fill(); });
@@ -305,19 +314,21 @@ function chart(cv, o) {
     }
     if (o.bars) {
       c.strokeStyle = '#1E232A'; c.beginPath(); c.moveTo(0, base); c.lineTo(pw, base); c.stroke();
-      const bw = Math.max(2, Math.min(8, pw / days * .6));
+      const bw = Math.max(2, Math.min(8, pw / len * .6));
       o.bars.forEach((v, i) => {
-        if (v <= 0) return;
+        if (v <= 0 || i < Math.floor(v0) - 1 || i > v0 + len + 1) return;
         const h = v / maxBar * bh * clamp(p * (n + 3) - i, 0, 1);
         c.fillStyle = 'rgba(61,220,151,.55)'; c.beginPath();
         if (c.roundRect) c.roundRect(X(i) - bw / 2, base - h, bw, h, 2); else c.rect(X(i) - bw / 2, base - h, bw, h);
         c.fill();
       });
     }
+    c.restore();
     c.fillStyle = '#8D96A0'; c.textAlign = 'center';
-    (o.labels || []).forEach(([i, t]) => { const w = c.measureText(t).width; c.fillText(t, clamp(X(i), w / 2, pw - w / 2), H - 9); });
+    const ticks = zoomed && o.tick ? [0, 1, 2, 3, 4].map(k => { const i = Math.floor(v0 + len * k / 4); return [i, o.tick(i)]; }) : (o.labels || []);
+    ticks.forEach(([i, t]) => { const x0 = X(i); if (x0 < -4 || x0 > pw + 4) return; const w = c.measureText(t).width; c.fillText(t, clamp(x0, w / 2, pw - w / 2), H - 9); });
     const ma = clamp((p - .88) / .12, 0, 1);
-    if (ma > 0) {
+    if (ma > 0 && xl >= 0 && xl <= pw) {
       const y = Y(last), pu = (now % 1700) / 1700;
       c.fillStyle = 'rgba(61,220,151,' + (.35 * (1 - pu) * ma) + ')'; c.beginPath(); c.arc(xl, y, 6 + 12 * pu, 0, 7); c.fill();
       c.fillStyle = 'rgba(61,220,151,' + ma + ')'; c.beginPath(); c.arc(xl, y, 4 * ma, 0, 7); c.fill();
@@ -329,15 +340,45 @@ function chart(cv, o) {
       c.fillStyle = 'rgba(4,33,15,' + ma + ')'; c.textAlign = 'left'; c.fillText(tx, tl + 6, y + .5);
       if (cash.length) {
         const lp = cash[cash.length - 1], rx = X(lp[0]); let ry = Y(lp[1]);
-        if (Math.abs(ry - y) < 20) ry = ry >= y ? y + 20 : y - 20;
-        const rt = tagNum(lp[1]), rw = c.measureText(rt).width + 12, rl = Math.min(rx + 10, W - rw);
-        c.fillStyle = 'rgba(255,107,107,' + ma + ')'; c.beginPath();
-        if (c.roundRect) c.roundRect(rl, ry - 9, rw, 18, 4); else c.rect(rl, ry - 9, rw, 18);
-        c.fill();
-        c.fillStyle = 'rgba(255,255,255,' + ma + ')'; c.fillText(rt, rl + 6, ry + .5);
+        if (rx >= 0 && rx <= pw) {
+          if (Math.abs(ry - y) < 20) ry = ry >= y ? y + 20 : y - 20;
+          const rt = tagNum(lp[1]), rw = c.measureText(rt).width + 12, rl = Math.min(rx + 10, W - rw);
+          c.fillStyle = 'rgba(255,107,107,' + ma + ')'; c.beginPath();
+          if (c.roundRect) c.roundRect(rl, ry - 9, rw, 18, 4); else c.rect(rl, ry - 9, rw, 18);
+          c.fill();
+          c.fillStyle = 'rgba(255,255,255,' + ma + ')'; c.fillText(rt, rl + 6, ry + .5);
+        }
       }
     }
   }
+  // жесты: два пальца — масштаб и сдвиг, двойное касание — сброс; одним пальцем экран листается как обычно
+  const zoomBy = (zoom, cx, panX) => {
+    const curLen = vl > 0 ? Math.min(vl, fullLen) : fullLen, curStart = vl > 0 ? vs : 0;
+    const newLen = clamp(curLen / zoom, Math.min(4, fullLen), fullLen);
+    const f = clamp(cx / pw, 0, 1), anchor = curStart + f * curLen;
+    const ns = clamp(anchor - f * newLen - panX / pw * newLen, 0, fullLen - newLen);
+    if (newLen >= fullLen - 0.01) { vl = 0; vs = 0; } else { vl = newLen; vs = ns; }
+  };
+  cv._zoom = zoomBy; cv._reset = () => { vl = 0; vs = 0; }; cv._view = () => [vs, vl];
+  let prev = null, lastTap = 0, tapX = 0, tapY = 0;
+  const pinch = e => { const a = e.touches[0], b = e.touches[1]; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2 }; };
+  cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { e.preventDefault(); prev = pinch(e); } }, { passive: false });
+  cv.addEventListener('touchmove', e => {
+    if (e.touches.length !== 2) return;
+    e.preventDefault();
+    const cur = pinch(e), left = cv.getBoundingClientRect().left;
+    if (prev) zoomBy(cur.d / prev.d, cur.x - left, cur.x - prev.x);
+    prev = cur;
+  }, { passive: false });
+  cv.addEventListener('touchend', e => {
+    if (e.touches.length < 2) prev = null;
+    if (e.touches.length === 0 && e.changedTouches.length === 1) {
+      const t = e.changedTouches[0], now = Date.now();
+      if (now - lastTap < 320 && Math.hypot(t.clientX - tapX, t.clientY - tapY) < 30) { vl = 0; vs = 0; lastTap = 0; } else { lastTap = now; tapX = t.clientX; tapY = t.clientY; }
+    }
+  });
+  cv.addEventListener('dblclick', () => { vl = 0; vs = 0; });
+  cv.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - cv.getBoundingClientRect().left, 0); }, { passive: false });
   const frame = now => {
     if (!cv.isConnected) return;
     const t = clamp((now - t0) / DUR, 0, 1);
@@ -548,7 +589,7 @@ function renderBody(v) {
   bindDm(body, () => renderBody(v));
 
   const tot = $('.tot', body); tot._v = lastTotal; countUp(tot, total); lastTotal = total;
-  chart($('canvas.chart', body), { cum, total: totalDays, labels, bars: period === 'y' ? null : days, cash: cashPts(el.s, cum.length) });
+  chart($('canvas.chart', body), { cum, total: totalDays, labels, bars: period === 'y' ? null : days, cash: cashPts(el.s, cum.length), tick: i => dm(el.s + i) });
   $$('.mrow', body).forEach((r, k) => {
     spark($('canvas', r), sparks[k][0], sparks[k][1], 300 + k * 120);
     r.onclick = () => nav('m', { y: +r.dataset.y, m: +r.dataset.m });
@@ -604,7 +645,7 @@ function renderMonth(v, y, m, anim) {
 
   $('.bk1', v).onclick = () => history.back();
   const tot = $('.tot', v); tot._v = 0; countUp(tot, total);
-  chart($('canvas.chart', v), { cum, total: totalDays, labels, bars: days, seps, cash: cashPts(sp.s, cum.length) });
+  chart($('canvas.chart', v), { cum, total: totalDays, labels, bars: days, seps, cash: cashPts(sp.s, cum.length), tick: i => dm(first + i) });
   $$('.gb i', v).forEach((el, k) => setTimeout(() => (el.style.width = (+el.dataset.f * 100) + '%'), 500 + k * 140));
   $$('.wk', v).forEach(wk => {
     $('.hr', wk).onclick = () => {

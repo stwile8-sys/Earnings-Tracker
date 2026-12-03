@@ -99,7 +99,8 @@ fun MonthScreen(store: Store, ym: YearMonth, onBack: () -> Unit) {
             AnimatedChart(
                 cum = cum, totalDays = ym.lengthOfMonth(), xLabels = labels,
                 modifier = Modifier.fillMaxWidth().height(230.dp),
-                bars = daysList, separators = separators, animKey = ym
+                bars = daysList, separators = separators, animKey = ym,
+                tickLabel = { dayMonth(ym.atDay(1).plusDays(it.toLong())) }
             )
         }
         Spacer(Modifier.height(20.dp))

@@ -174,7 +174,8 @@ fun OverviewScreen(store: Store, onOpenMonth: (YearMonth) -> Unit, onAdd: () -> 
                         modifier = Modifier.fillMaxWidth().height(210.dp),
                         bars = if (period == Period.YEAR) null else daysList,
                         animKey = period,
-                        cash = cashPts
+                        cash = cashPts,
+                        tickLabel = { dayMonth(span.start.plusDays(it.toLong())) }
                     )
                 }
             }
