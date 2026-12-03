@@ -142,6 +142,9 @@ h2{font-size:18px;font-weight:600;margin:24px 0 4px}
 .mdb .ac{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .mdb .ac button{border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:10px 14px;color:var(--mu);border-radius:10px}
 .mdb .ac .rm{color:var(--r)}
+.clg{display:flex;gap:16px;margin:0 0 8px;font-size:12px;color:var(--mu)}
+.clg span{display:flex;align-items:center;gap:6px}
+.clg i{width:8px;height:8px;border-radius:50%;display:block}
 </style>
 </head>
 <body>
@@ -192,6 +195,9 @@ let B = [];
 try { B = JSON.parse(localStorage.getItem('balances') || '[]'); if (!Array.isArray(B)) B = []; } catch (e) { B = []; }
 try { if (!B.length) { const bb = JSON.parse(localStorage.getItem('balances_bak') || '[]'); if (Array.isArray(bb) && bb.length) B = bb; } } catch (e) {}
 const saveB = () => { try { const j = JSON.stringify(B); localStorage.setItem('balances', j); localStorage.setItem('balances_bak', j); } catch (e) {} };
+// суммы «на руках» для красной линии: [номер дня от начала периода, сумма]; за день берём последнюю вписанную
+const cashPts = (from, n) => { const m = {}; B.forEach(x => { if (!m[x.day] || x.id > m[x.day].id) m[x.day] = x; }); return Object.values(m).map(x => [x.day - from, x.amount]).filter(q => q[0] >= 0 && q[0] < n); };
+const cashLegend = pts => `<div class="clg"><span><i style="background:var(--g)"></i>Заработано</span><span><i style="background:var(--r)"></i>${pts.length ? 'На руках' : 'На руках — впишите сумму'}</span></div>`;
 const lastBal = () => B.reduce((m, x) => (!m || x.day > m.day || (x.day === m.day && x.id > m.id) ? x : m), null);
 
 // ---- расчёты ----
@@ -262,7 +268,8 @@ function chart(cv, o) {
   if (!n) return;
   const days = Math.max(o.total, n);
   const rp = 52, lh = 22, bh = o.bars ? 44 : 0, bg = o.bars ? 10 : 0, pw = W - rp, top = 10, lb = H - lh - bh - bg;
-  const last = cum[n - 1], nm = niceCeil(Math.max(last, 1));
+  const cash = (o.cash || []).filter(q => q[0] >= 0 && q[0] < n).sort((a, b) => a[0] - b[0]);
+  const last = cum[n - 1], nm = niceCeil(Math.max(last, ...cash.map(q => q[1]), 1));
   const X = i => (days <= 1 ? 0 : pw * i / (days - 1)), Y = v => lb - v / nm * (lb - top);
   const t0 = performance.now(), DUR = 1300;
   const maxBar = o.bars ? Math.max(1, ...o.bars) : 1;
@@ -288,6 +295,14 @@ function chart(cv, o) {
     c.beginPath(); cum.forEach((v, i) => (i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v))));
     c.strokeStyle = '#3DDC97'; c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
     c.restore();
+    if (cash.length) {
+      const re = X(cash[cash.length - 1][0]);
+      c.save(); c.beginPath(); c.rect(-6, 0, re * p + 7, H); c.clip();
+      c.beginPath(); cash.forEach(([d, v], i) => (i ? c.lineTo(X(d), Y(v)) : c.moveTo(X(d), Y(v))));
+      c.strokeStyle = '#FF6B6B'; c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
+      c.fillStyle = '#FF6B6B'; cash.forEach(([d, v]) => { c.beginPath(); c.arc(X(d), Y(v), 3, 0, 7); c.fill(); });
+      c.restore();
+    }
     if (o.bars) {
       c.strokeStyle = '#1E232A'; c.beginPath(); c.moveTo(0, base); c.lineTo(pw, base); c.stroke();
       const bw = Math.max(2, Math.min(8, pw / days * .6));
@@ -312,6 +327,15 @@ function chart(cv, o) {
       if (c.roundRect) c.roundRect(tl, y - 9, w, 18, 4); else c.rect(tl, y - 9, w, 18);
       c.fill();
       c.fillStyle = 'rgba(4,33,15,' + ma + ')'; c.textAlign = 'left'; c.fillText(tx, tl + 6, y + .5);
+      if (cash.length) {
+        const lp = cash[cash.length - 1], rx = X(lp[0]); let ry = Y(lp[1]);
+        if (Math.abs(ry - y) < 20) ry = ry >= y ? y + 20 : y - 20;
+        const rt = tagNum(lp[1]), rw = c.measureText(rt).width + 12, rl = Math.min(rx + 10, W - rw);
+        c.fillStyle = 'rgba(255,107,107,' + ma + ')'; c.beginPath();
+        if (c.roundRect) c.roundRect(rl, ry - 9, rw, 18, 4); else c.rect(rl, ry - 9, rw, 18);
+        c.fill();
+        c.fillStyle = 'rgba(255,255,255,' + ma + ')'; c.fillText(rt, rl + 6, ry + .5);
+      }
     }
   }
   const frame = now => {
@@ -492,7 +516,7 @@ function renderBody(v) {
   const bestDay = best > 0 ? el.s + days.indexOf(best) : null;
 
   let html = `<div class="ap" style="--i:1;margin-top:24px"><div class="lbl">Итого · ${title}</div><div class="tot"></div><div class="dl">${chip(d)}<span>${d == null ? 'пока не с чем сравнить' : vs}</span></div></div>
-<div class="ap" style="--i:2"><canvas class="chart"></canvas></div>
+<div class="ap" style="--i:2">${cashLegend(cashPts(el.s, cum.length))}<canvas class="chart"></canvas></div>
 <div class="tiles ap" style="--i:3">${period === 'w' ? tile('Среднее в день', money(avg), 'за ' + days.length + ' дн.') : tile('Эта неделя', money(wkTotal), rangeLbl(wk.s, wk.e))}${tile('Лучший день', bestDay == null ? '—' : money(best), bestDay == null ? 'пока нет' : dm(bestDay))}</div>`;
 
   html += balHtml(3.2);
@@ -524,7 +548,7 @@ function renderBody(v) {
   bindDm(body, () => renderBody(v));
 
   const tot = $('.tot', body); tot._v = lastTotal; countUp(tot, total); lastTotal = total;
-  chart($('canvas.chart', body), { cum, total: totalDays, labels, bars: period === 'y' ? null : days });
+  chart($('canvas.chart', body), { cum, total: totalDays, labels, bars: period === 'y' ? null : days, cash: cashPts(el.s, cum.length) });
   $$('.mrow', body).forEach((r, k) => {
     spark($('canvas', r), sparks[k][0], sparks[k][1], 300 + k * 120);
     r.onclick = () => nav('m', { y: +r.dataset.y, m: +r.dataset.m });
@@ -558,7 +582,7 @@ function renderMonth(v, y, m, anim) {
 
   let html = `<div class="top ap" style="--i:0"><button class="sq pr bk1">${IC.back}</button><div><h1>${MN[m]} ${y}</h1><small>По неделям</small></div></div>
 <div class="ap" style="--i:1;margin-top:24px"><div class="lbl">Итого за месяц</div><div class="tot"></div><div class="dl">${chip(d)}<span>${d == null ? 'пока не с чем сравнить' : 'к прошлому месяцу'}</span></div></div>
-<div class="ap" style="--i:2"><canvas class="chart" style="height:230px"></canvas></div>
+<div class="ap" style="--i:2">${cashLegend(cashPts(sp.s, cum.length))}<canvas class="chart" style="height:230px"></canvas></div>
 <div class="th ap" style="--i:3"><span class="lbl" style="flex:1">Неделя</span><span class="lbl" style="width:100px">Сумма</span><span class="lbl" style="width:74px">К пред.</span><span style="width:18px"></span></div>`;
   let k = -1;
   for (let i = weeks.length - 1; i >= 0; i--) {
@@ -580,7 +604,7 @@ function renderMonth(v, y, m, anim) {
 
   $('.bk1', v).onclick = () => history.back();
   const tot = $('.tot', v); tot._v = 0; countUp(tot, total);
-  chart($('canvas.chart', v), { cum, total: totalDays, labels, bars: days, seps });
+  chart($('canvas.chart', v), { cum, total: totalDays, labels, bars: days, seps, cash: cashPts(sp.s, cum.length) });
   $$('.gb i', v).forEach((el, k) => setTimeout(() => (el.style.width = (+el.dataset.f * 100) + '%'), 500 + k * 140));
   $$('.wk', v).forEach(wk => {
     $('.hr', wk).onclick = () => {

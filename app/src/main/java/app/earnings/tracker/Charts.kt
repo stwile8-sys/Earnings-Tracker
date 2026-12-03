@@ -70,10 +70,11 @@ fun AnimatedChart(
     bars: List<Long>? = null,
     separators: List<Int> = emptyList(),
     animKey: Any? = null,
+    cash: List<Pair<Int, Long>> = emptyList(),
 ) {
     val measurer = rememberTextMeasurer()
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(animKey, cum) {
+    LaunchedEffect(animKey, cum, cash) {
         progress.snapTo(0f)
         progress.animateTo(1f, tween(1300, easing = FastOutSlowInEasing))
     }
@@ -83,6 +84,7 @@ fun AnimatedChart(
         label = "pulse"
     )
     val labelStyle = TextStyle(color = C.muted, fontSize = 11.sp, fontFamily = Mono)
+    val redTagStyle = TextStyle(color = Color.White, fontSize = 11.sp, fontFamily = Mono, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
     val tagStyle = TextStyle(color = C.onGreen, fontSize = 11.sp, fontFamily = Mono, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
 
     Canvas(modifier) {
@@ -95,7 +97,7 @@ fun AnimatedChart(
         val plotW = size.width - rightPad
         val top = 10 * dp
         val lineBottom = size.height - labelsH - barsH - barsGap
-        val niceMax = niceCeil(max(cum.last(), 1L))
+        val niceMax = niceCeil(max(max(cum.last(), cash.maxOfOrNull { it.second } ?: 0L), 1L))
         val n = cum.size
         val days = max(totalDays, n)
 
@@ -134,6 +136,18 @@ fun AnimatedChart(
             drawPath(line, C.green, style = Stroke(2 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
 
+        // красная линия: сколько денег было на руках (по вписанным суммам), на той же шкале
+        val pts = cash.filter { it.first in 0 until n }.sortedBy { it.first }
+        if (pts.isNotEmpty()) {
+            val rl = Path()
+            pts.forEachIndexed { i, (d, v) -> if (i == 0) rl.moveTo(xAt(d), yAt(v)) else rl.lineTo(xAt(d), yAt(v)) }
+            val rEnd = xAt(pts.last().first)
+            clipRect(left = 0f, top = 0f, right = rEnd * progress.value + 1f, bottom = size.height) {
+                drawPath(rl, C.red, style = Stroke(2 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                pts.forEach { (d, v) -> drawCircle(C.red, 3 * dp, Offset(xAt(d), yAt(v))) }
+            }
+        }
+
         // столбики по дням растут вслед за линией
         if (bars != null) {
             val maxBar = max(bars.maxOrNull() ?: 1L, 1L)
@@ -170,6 +184,17 @@ fun AnimatedChart(
             val tx = min(xl + 10 * dp, size.width - w)
             drawRoundRect(C.green.copy(alpha = ma), Offset(tx, c.y - h / 2), Size(w, h), CornerRadius(4 * dp))
             drawText(r, topLeft = Offset(tx + 6 * dp, c.y - r.size.height / 2f), alpha = ma)
+            if (pts.isNotEmpty()) {
+                val lp = pts.last()
+                val rc = Offset(xAt(lp.first), yAt(lp.second))
+                val rr = measurer.measure(tagNum(lp.second), redTagStyle)
+                val rw = rr.size.width + 12 * dp
+                var ty = rc.y
+                if (kotlin.math.abs(ty - c.y) < h + 2 * dp) ty = if (rc.y >= c.y) c.y + h + 2 * dp else c.y - h - 2 * dp
+                val rx = min(rc.x + 10 * dp, size.width - rw)
+                drawRoundRect(C.red.copy(alpha = ma), Offset(rx, ty - h / 2), Size(rw, h), CornerRadius(4 * dp))
+                drawText(rr, topLeft = Offset(rx + 6 * dp, ty - rr.size.height / 2f), alpha = ma)
+            }
         }
     }
 }

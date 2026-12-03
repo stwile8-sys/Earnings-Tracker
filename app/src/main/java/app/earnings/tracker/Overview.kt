@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -123,6 +124,10 @@ fun OverviewScreen(store: Store, onOpenMonth: (YearMonth) -> Unit, onAdd: () -> 
         }
     }
 
+    // красная линия: суммы «на руках» за период (если за день несколько, берём последнюю вписанную)
+    val cashPts = store.balances.groupBy { it.day }.map { (d, l) -> l.maxByOrNull { it.id }!! }
+        .map { (it.day - el.start.toEpochDay()).toInt() to it.amount }
+        .filter { it.first in 0 until cum.size }
     val weekSpan = elapsed(spanOf(Period.WEEK, t))
     val weekTotal = entries.total(weekSpan.start, weekSpan.end)
     val best = daysList.maxOrNull() ?: 0L
@@ -152,12 +157,26 @@ fun OverviewScreen(store: Store, onOpenMonth: (YearMonth) -> Unit, onAdd: () -> 
             Spacer(Modifier.height(20.dp))
 
             Appear(2) {
-                AnimatedChart(
-                    cum = cum, totalDays = totalDays, xLabels = labels,
-                    modifier = Modifier.fillMaxWidth().height(210.dp),
-                    bars = if (period == Period.YEAR) null else daysList,
-                    animKey = period
-                )
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.green))
+                            Text("Заработано", color = C.muted, fontSize = 12.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(C.red))
+                            Text(if (cashPts.isEmpty()) "На руках — впишите сумму" else "На руках", color = C.muted, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    AnimatedChart(
+                        cum = cum, totalDays = totalDays, xLabels = labels,
+                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                        bars = if (period == Period.YEAR) null else daysList,
+                        animKey = period,
+                        cash = cashPts
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
 
